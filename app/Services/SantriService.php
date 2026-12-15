@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AcademicYear;
 use App\Models\Asrama;
 use App\Models\GuidanceNote;
 use App\Models\Santri;
@@ -57,9 +58,9 @@ class SantriService
             if (array_key_exists('asrama_id', $valid)) {
                 $placement = $santri->currentPlacement;
                 if ($placement?->asrama_id !== $asrama?->id) {
-                    $santri->placements()->whereDate('start_date', '<=', today())->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', today()))->update(['end_date' => today()->subDay()->toDateString()]);
+                    $santri->placements()->currentYear()->ongoing()->update(['end_date' => today()->subDay()->toDateString()]);
                     if ($asrama) {
-                        $santri->placements()->create(['asrama_id' => $asrama->id, 'start_date' => today()->toDateString()]);
+                        $santri->placements()->create(['academic_year_id' => AcademicYear::where('is_active', true)->orderByDesc('id')->value('id'), 'asrama_id' => $asrama->id, 'start_date' => today()->toDateString()]);
                     }
                 }
             }

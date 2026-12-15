@@ -1,6 +1,6 @@
 # Peta kode dan data
 
-Diverifikasi dari source pada 24 November 2026. Baca [AI_GUIDE.md](AI_GUIDE.md) untuk aturan bisnis. Versi package terbaru harus dicek dari lock/Composer, bukan disimpulkan dari PRD awal.
+Modul penempatan per tahun diperbarui dari source pada 15 Desember 2026; bagian lain mengikuti pemeriksaan 24 November 2026. Baca [AI_GUIDE.md](AI_GUIDE.md) untuk aturan bisnis. Versi package terbaru harus dicek dari lock/Composer, bukan disimpulkan dari PRD awal.
 
 ## Aliran request
 
@@ -40,7 +40,7 @@ Komponen ditulis relatif terhadap `app/Livewire`, controller terhadap `app/Http/
 - DailyReportService: validasi, penempatan saat laporan baru, snapshot item, status, foto privat dan audit.
 - ReportStatisticsService: rekap harian/bulanan menurut cakupan dan riwayat penempatan; perubahan pagination tidak boleh membatasi datanya untuk ekspor/perhitungan.
 - SantriService: identitas, perubahan penempatan, catatan, hapus identitas tanpa riwayat.
-- AsramaStudentService: assign satu/banyak, validasi atomik pilihan, lock asrama lalu santri berurutan, keluarkan tanpa menghapus identitas.
+- AsramaStudentService: assign satu/banyak per tahun, validasi atomik pilihan, lock tahun/asrama lalu santri berurutan, keluarkan pada tahun terpilih tanpa menghapus identitas. copyFromYear menyalin anggota sumber ke tahun lebih baru pada master asrama yang sama, melewati anggota tidak layak/sudah ditempatkan; nilai dan rapor tidak diubah.
 - AcademicYearService: tahun + dua semester, aktivasi/nonaktif dan penghapusan yang dibatasi riwayat.
 - AcademicPeriodService: periode aktif global dan penggantian aktivasi.
 - AspectGradeService: konteks batch nilai asrama/aspek, baris yang berwenang, transaksi; tidak lagi memiliki batas 10 santri.
@@ -63,7 +63,7 @@ Ini peta konsep dari migration, bukan dump data hosting. Baca seluruh migration 
 | daily_report_photos | Metadata dan path privat foto; FK report |
 | report_audits | Pelaku, action, JSON changes untuk laporan harian |
 | santris | Nama, NISN nullable unik, gender nullable, status, birth_place/date, keluarga/kontak |
-| santri_placements | Riwayat santri–asrama start/end; currentPlacement memakai tanggal hari ini |
+| santri_placements | Riwayat santri–asrama start/end, academic_year_id nullable FK restrict; currentPlacement mengikuti tahun aktif dan tanggal hari ini, fallback legacy hanya bila tidak ada tahun aktif |
 | guidance_notes | FK santri/asrama/user, tanggal/kategori/content/follow_up |
 | academic_years | Nama unik, status, tanggal awal/akhir |
 | assessment_subjects | Master aspek dan indikator aktif |
@@ -105,7 +105,7 @@ Batas tanggal, snapshot, uniqueness, version, policy dan transaksi sama pentingn
 | Harian/status/foto | SimusTest, ReportMonitoringTest, ReportHistoryPaginationTest |
 | Statistik/dashboard | DashboardPaginationTest, RemainingListPaginationTest, ReportMonitoringTest |
 | Seeder/kredensial | SimusSeederTest, Auth/*, PembinaEditorTest |
-| Asrama/pilihan banyak/kegiatan/pagination | AsramaStudentTest, RemainingListPaginationTest |
+| Asrama/pilihan banyak/kegiatan/pagination | AsramaStudentTest, AsramaAcademicYearTest, RemainingListPaginationTest |
 | Santri/keluarga/scope/catatan | SantriGuidanceTest, SantriDeletionTest |
 | Tahun/semester global | AcademicYearFlowTest, GlobalAcademicPeriodTest |
 | Nilai batch/snapshot/versi | AspectGradeFlowTest, SantriGuidanceTest |

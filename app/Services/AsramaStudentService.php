@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\AcademicYear;
 use App\Models\Asrama;
 use App\Models\Santri;
+use App\Models\SantriPlacement;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -18,46 +20,88 @@ class AsramaStudentService
     }
 
     /** @param list<int> $studentIds */
-    public function assignMany(User $user, int $asramaId, array $studentIds): int
+    public function assignMany(User $user, int $asramaId, array $studentIds, ?int $yearId = null): int
     {
         Gate::forUser($user)->authorize('manage', Santri::class);
         Validator::make(['studentIds' => $studentIds], ['studentIds' => 'required|array|min:1', 'studentIds.*' => 'required|integer|distinct'])->validate();
+        $yearId ??= AcademicYear::where('is_active', true)->orderByDesc('id')->value('id');
 
-        return DB::transaction(function () use ($user, $asramaId, $studentIds): int {
+        return DB::transaction(function () use ($asramaId, $studentIds, $yearId): int {
+            if ($yearId !== null) {
+                AcademicYear::whereKey($yearId)->lockForUpdate()->firstOrFail();
+            }
             $asrama = Asrama::whereKey($asramaId)->lockForUpdate()->firstOrFail();
             if (! $asrama->is_active) {
                 throw ValidationException::withMessages(['asrama_id' => 'Aktifkan asrama sebelum menambahkan santri.']);
             }
-            $students = Santri::with('currentPlacement')->whereIn('id', $studentIds)->orderBy('id')->lockForUpdate()->get();
+            $students = Santri::whereIn('id', $studentIds)->orderBy('id')->lockForUpdate()->get();
             if ($students->count() !== count($studentIds)) {
                 throw ValidationException::withMessages(['studentIds' => 'Sebagian santri tidak ditemukan. Periksa pilihan santri.']);
             }
             foreach ($students as $student) {
-                if (! $student->is_active || $student->currentPlacement) {
-                    throw ValidationException::withMessages(['studentIds' => $student->name.' sudah ditempatkan atau nonaktif. Batalkan pilihannya dan coba lagi.']);
+                if (! $student->is_active || $student->placements()->forYear($yearId)->ongoing()->exists()) {
+                    throw ValidationException::withMessages(['studentIds' => $student->name.' sudah ditempatkan pada tahun ini atau nonaktif. Batalkan pilihannya dan coba lagi.']);
                 }
                 if ($asrama->gender && $student->gender && $asrama->gender !== $student->gender) {
                     throw ValidationException::withMessages(['asrama_id' => 'Kategori '.$student->name.' tidak sesuai dengan asrama tujuan.']);
                 }
             }
             foreach ($students as $student) {
-                app(SantriService::class)->save($user, ['name' => $student->name, 'asrama_id' => $asrama->id], $student->id);
+                $student->placements()->create(['academic_year_id' => $yearId, 'asrama_id' => $asrama->id, 'start_date' => today()->toDateString()]);
+                if (! $student->gender && $asrama->gender) {
+                    $student->update(['gender' => $asrama->gender]);
+                }
             }
 
             return $students->count();
         }, 3);
     }
 
-    public function remove(User $user, int $asramaId, int $studentId): void
+    public function remove(User $user, int $asramaId, int $studentId, ?int $yearId = null): void
     {
         Gate::forUser($user)->authorize('manage', Santri::class);
-        DB::transaction(function () use ($asramaId, $studentId) {
+        $yearId ??= AcademicYear::where('is_active', true)->orderByDesc('id')->value('id');
+        DB::transaction(function () use ($asramaId, $studentId, $yearId): void {
+            if ($yearId !== null) {
+                AcademicYear::whereKey($yearId)->lockForUpdate()->firstOrFail();
+            }
             Asrama::whereKey($asramaId)->lockForUpdate()->firstOrFail();
             $student = Santri::whereKey($studentId)->lockForUpdate()->firstOrFail();
-            if ($student->currentPlacement?->asrama_id !== $asramaId) {
+            $placement = $student->placements()->forYear($yearId)->ongoing()->where('asrama_id', $asramaId)->lockForUpdate()->first();
+            if (! $placement) {
                 throw ValidationException::withMessages(['studentId' => 'Penempatan santri sudah berubah. Muat ulang daftar asrama.']);
             }
-            $student->placements()->where('asrama_id', $asramaId)->whereDate('start_date', '<=', today())->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', today()))->update(['end_date' => today()->subDay()->toDateString()]);
+            $student->placements()->whereKey($placement->id)->update(['end_date' => today()->subDay()->toDateString()]);
+        }, 3);
+    }
+
+    /** @return array{copied:int,skipped:int} */
+    public function copyFromYear(User $user, int $asramaId, ?int $sourceYearId, int $targetYearId): array
+    {
+        Gate::forUser($user)->authorize('manage', Santri::class);
+
+        return DB::transaction(function () use ($user, $asramaId, $sourceYearId, $targetYearId): array {
+            $years = AcademicYear::whereIn('id', array_filter([$sourceYearId, $targetYearId]))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $target = $years->get($targetYearId);
+            $source = $sourceYearId ? $years->get($sourceYearId) : null;
+            if (! $target || ($sourceYearId !== null && (! $source || $source->id === $target->id || ($source->start_date && $target->start_date ? $source->start_date->gte($target->start_date) : $source->id >= $target->id)))) {
+                throw ValidationException::withMessages(['sourceYearId' => 'Pilih tahun sumber sebelum tahun tujuan.']);
+            }
+            $asrama = Asrama::whereKey($asramaId)->lockForUpdate()->firstOrFail();
+            if (! $asrama->is_active) {
+                throw ValidationException::withMessages(['asrama_id' => 'Aktifkan asrama sebelum menyalin penempatan.']);
+            }
+            $ids = SantriPlacement::forYear($sourceYearId)->ongoing()->where('asrama_id', $asramaId)->pluck('santri_id')->unique();
+            $students = Santri::with(['placements' => fn ($query) => $query->forYear($targetYearId)->ongoing()])->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+            $sourceMembers = SantriPlacement::forYear($sourceYearId)->ongoing()->where('asrama_id', $asramaId)->whereIn('santri_id', $ids)->lockForUpdate()->pluck('santri_id');
+            $eligible = $students->filter(fn (Santri $student) => $sourceMembers->contains($student->id) && $student->is_active
+                && (! $asrama->gender || ! $student->gender || $asrama->gender === $student->gender)
+                && $student->placements->isEmpty())->values()->map(fn (Santri $student): int => $student->id)->all();
+            if ($eligible !== []) {
+                $this->assignMany($user, $asramaId, array_values($eligible), $targetYearId);
+            }
+
+            return ['copied' => count($eligible), 'skipped' => $students->count() - count($eligible)];
         }, 3);
     }
 }

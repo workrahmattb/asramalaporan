@@ -1,0 +1,31 @@
+# Index application source only; never include runtime data or private files.
+.env
+.env.*
+vendor/
+node_modules/
+.venv-graphify/
+graphify-out/
+storage/
+bootstrap/cache/
+public/build/
+.git/
+.agents/
+.codex/
+*.sql
+*.sqlite*
+*.log
+memory.md
+# Mapping scope: code and documentation only; omit seed identities and media.
+database/seeders/
+**/uploads/
+**/upload/
+*.csv
+*.xlsx
+*.xls
+*.png
+*.jpg
+*.jpeg
+*.svg
+*.pdf
+*.mp4
+*.mp3

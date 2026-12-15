@@ -6,6 +6,7 @@ use App\Models\AcademicYear;
 use App\Models\AssessmentPeriod;
 use App\Models\AssessmentSubject;
 use App\Models\Santri;
+use App\Models\SantriPlacement;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -80,8 +81,8 @@ class AcademicYearService
         DB::transaction(function () use ($id) {
             $year = AcademicYear::whereKey($id)->lockForUpdate()->firstOrFail();
             $periods = AssessmentPeriod::where('academic_year_id', $year->id)->lockForUpdate()->get();
-            if ($periods->contains(fn ($period) => $period->assessments()->exists())) {
-                throw ValidationException::withMessages(['year' => 'Tahun ajaran memiliki nilai/rapor. Nonaktifkan untuk menyimpan riwayatnya.']);
+            if (SantriPlacement::where('academic_year_id', $year->id)->exists() || $periods->contains(fn ($period) => $period->assessments()->exists())) {
+                throw ValidationException::withMessages(['year' => 'Tahun ajaran memiliki penempatan santri atau nilai/rapor. Nonaktifkan untuk menyimpan riwayatnya.']);
             }
             foreach ($periods as $period) {
                 $period->aspects()->delete();
@@ -99,7 +100,7 @@ class AcademicYearService
         return DB::transaction(function () use ($user) {
             $result = ['deleted_years' => 0, 'deleted_periods' => 0, 'archived_years' => 0];
             foreach (AcademicYear::where('is_active', true)->lockForUpdate()->get() as $year) {
-                $used = AssessmentPeriod::where('academic_year_id', $year->id)->whereHas('assessments')->exists();
+                $used = SantriPlacement::where('academic_year_id', $year->id)->exists() || AssessmentPeriod::where('academic_year_id', $year->id)->whereHas('assessments')->exists();
                 if ($used) {
                     $year->update(['is_active' => false]);
                     $result['archived_years']++;

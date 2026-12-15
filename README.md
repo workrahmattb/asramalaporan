@@ -6,7 +6,7 @@ Aplikasi Laravel monolith untuk laporan tugas harian Pondok Pesantren Syafa'atur
 
 Mulai dari [AGENTS.md](AGENTS.md), lalu baca [Panduan AI](docs/AI_GUIDE.md), [Peta arsitektur dan data](docs/ARCHITECTURE.md), dan [Operasional/pengujian/deployment](docs/OPERATIONS.md). Dokumen tersebut memisahkan aturan bisnis yang berlaku sekarang dari riwayat perubahan. `memory.md` hanya catatan lokal, tidak ikut Git.
 
-Panduan aktif terakhir ditinjau **24 November 2026**. Bagian deployment fitur lama di bawah adalah konteks instalasi historis; untuk hosting yang sudah berisi data, utamakan prosedur update aman dalam OPERATIONS.
+Panduan update hosting terakhir ditinjau **15 Desember 2026**. Lihat [Panduan push dan pull hosting](docs/PANDUAN-UPDATE-HOSTING.md) untuk langkah bertahap, backup, migration terbaru, dan penyalinan CSS ke document root. Bagian deployment fitur lama di bawah adalah konteks instalasi historis; untuk hosting yang sudah berisi data, utamakan prosedur update aman dalam OPERATIONS.
 
 ## Menjalankan lokal
 

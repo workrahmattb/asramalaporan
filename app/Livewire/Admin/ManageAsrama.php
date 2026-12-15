@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Admin;
 
+use App\Models\AcademicYear;
 use App\Models\Asrama;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -18,6 +20,14 @@ class ManageAsrama extends Component
     public bool $showEditor = false;
 
     public string $search = '';
+
+    #[Url]
+    public string $yearId = '';
+
+    public function updatedYearId(): void
+    {
+        $this->resetPage();
+    }
 
     public function updatedSearch(): void
     {
@@ -37,6 +47,9 @@ class ManageAsrama extends Component
     public function mount(): void
     {
         abort_unless(auth()->user()->isAdmin(), 403);
+        if ($this->yearId === '') {
+            $this->yearId = (string) (AcademicYear::where('is_active', true)->orderByDesc('id')->value('id') ?? 'legacy');
+        }
     }
 
     public function create(): void
@@ -60,7 +73,7 @@ class ManageAsrama extends Component
 
     public function cancel(): void
     {
-        $this->resetExcept('paginators', 'search');
+        $this->resetExcept('paginators', 'search', 'yearId');
         $this->resetValidation();
     }
 
@@ -79,6 +92,9 @@ class ManageAsrama extends Component
 
         validator(['search' => $this->search], ['search' => 'string|max:255'])->validate();
 
-        return view('livewire.admin.asrama', ['records' => Asrama::withCount('currentPlacements')->when(trim($this->search) !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', '%'.trim($this->search).'%')->orWhere('code', 'like', '%'.trim($this->search).'%')->orWhere('unit', 'like', '%'.trim($this->search).'%')))->orderBy('name')->orderBy('id')->paginate(10)])->layout('layouts.simus');
+        abort_unless($this->yearId === 'legacy' || (ctype_digit($this->yearId) && AcademicYear::whereKey($this->yearId)->exists()), 404);
+        $yearId = $this->yearId === 'legacy' ? null : (int) $this->yearId;
+
+        return view('livewire.admin.asrama', ['years' => AcademicYear::orderByDesc('start_date')->orderByDesc('id')->get(), 'records' => Asrama::withCount(['placements as current_placements_count' => fn ($query) => $query->forYear($yearId)->ongoing()])->when(trim($this->search) !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', '%'.trim($this->search).'%')->orWhere('code', 'like', '%'.trim($this->search).'%')->orWhere('unit', 'like', '%'.trim($this->search).'%')))->orderBy('name')->orderBy('id')->paginate(10)])->layout('layouts.simus');
     }
 }

@@ -82,3 +82,7 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Local Graphify tooling and generated code graph (not hosting assets)
+/.venv-graphify/
+/graphify-out/

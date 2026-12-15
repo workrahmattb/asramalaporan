@@ -32,7 +32,7 @@ class Santri extends Model
     /** @return HasOne<SantriPlacement,$this> */
     public function currentPlacement(): HasOne
     {
-        return $this->hasOne(SantriPlacement::class)->whereDate('start_date', '<=', today())->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', today()))->latest('id');
+        return $this->hasOne(SantriPlacement::class)->currentYear()->ongoing()->latest('id');
     }
 
     /** @return HasMany<SantriAssessment,$this> */

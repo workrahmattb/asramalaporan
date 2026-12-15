@@ -1,6 +1,6 @@
 # Menjalankan, menguji, dan memperbarui Sistem Asrama
 
-Terakhir diperiksa: 24 November 2026. Gunakan [AI_GUIDE.md](AI_GUIDE.md) untuk aturan fitur. Dokumen ini membedakan instalasi kosong dengan update hosting yang sudah berisi data.
+Bagian update hosting terakhir diperiksa: 15 Desember 2026. Gunakan [AI_GUIDE.md](AI_GUIDE.md) untuk aturan fitur. Dokumen ini membedakan instalasi kosong dengan update hosting yang sudah berisi data.
 
 ## Sebelum menjalankan perintah
 
@@ -40,6 +40,8 @@ Untuk PDF, tes HTTP/header belum cukup: buat fixture tanpa menyimpan data ke dat
 Perubahan CSS/Blade frontend yang memengaruhi build perlu `npm run build`. Template dan CSS inline PDF tidak menggunakan bundle frontend. Warning opsional fontaine yang pernah muncul tidak berarti build gagal; periksa exit status dan hasilnya.
 
 ## Deployment hosting yang sudah berjalan
+
+Untuk urutan copy/paste dari komputer sampai hosting dan migration khusus rilis terbaru, gunakan [Panduan push dan pull hosting](PANDUAN-UPDATE-HOSTING.md). Bagian di bawah adalah rujukan operasional umum.
 
 Alamat dan path yang dikonfirmasi pemilik:
 
@@ -104,3 +106,40 @@ Lakukan smoke check login, CSS, laporan/foto lama, santri/penempatan, simpan nil
 | Rapor tak bisa diedit tetapi bisa dicetak | Perilaku benar: print tidak memerlukan persetujuan, edit tetap mengikuti status/versi/periode |
 
 Tidak ada tindakan pada dokumen ini yang berarti izin menghapus data produksi atau mengirim pesan kepada pihak lain.
+
+## Graphify untuk pemetaan kode lokal
+
+Pada 3 Desember 2026, Graphify (`graphifyy==0.9.125`) dipasang dalam `.venv-graphify/`. Tool ini terpisah dari dependency Laravel dan tidak diperlukan di hosting. Skill Codex global `graphify` sudah tersedia pada komputer sesi ini; ketersediaannya tidak ikut checkout Git.
+
+Untuk membuat ulang environment pada komputer lain, gunakan Python yang kompatibel (versi paket ini memerlukan Python >=3.11.5 dan <3.15):
+
+```sh
+python3.11 -m venv .venv-graphify
+.venv-graphify/bin/python -m pip install graphifyy==0.9.125
+```
+
+Jalankan dari root proyek. Pemetaan berikut hanya membaca kode, tanpa backend AI atau API key:
+
+```sh
+GRAPHIFY_BACKEND=none GRAPHIFY_QUERY_LOG_DISABLE=1 .venv-graphify/bin/python -m graphify extract . --code-only --max-workers 1
+GRAPHIFY_BACKEND=none GRAPHIFY_QUERY_LOG_DISABLE=1 .venv-graphify/bin/python -m graphify cluster-only . --no-label
+GRAPHIFY_BACKEND=none GRAPHIFY_QUERY_LOG_DISABLE=1 .venv-graphify/bin/python -m graphify export html
+GRAPHIFY_BACKEND=none GRAPHIFY_QUERY_LOG_DISABLE=1 .venv-graphify/bin/python -m graphify query 'DailyReportService' --budget 1200
+```
+
+Buka `graphify-out/graph.html` untuk visualisasi. `.graphifyignore` mengecualikan secret, runtime storage, database, vendor, build dan konfigurasi tool lokal. Environment dan hasil graph diabaikan Git. Jangan menambahkan hasil graph ke deployment. Perintah di atas hanya membuat peta kode. Pada 4 Desember 2026 peta diperluas melalui skill `$graphify` untuk membaca delapan dokumen secara semantik memakai agen sesi, tanpa API eksternal. Folder seeder berisi identitas dan seluruh media turut dikecualikan. Untuk memperbarui peta kode sekaligus dokumentasi, gunakan skill tersebut dengan batas privasi yang sama; perintah `--code-only` tidak memetakan isi dokumen.
+
+Graph merupakan bantuan navigasi statis, bukan bukti bahwa seluruh relasi Blade, Livewire, route dinamis dan aturan bisnis sudah terpetakan. Tetap baca source serta panduan aktif, dan perbarui graph setelah source berubah. Setup ini tidak memasang hook otomatis Codex.
+
+
+## Update penempatan Asrama per tahun (15 Desember 2026)
+
+Migration tambahan: `2026_12_15_115923_add_academic_year_to_santri_placements`. Kolom `academic_year_id` nullable, FK restrict, dan indeks ditambahkan pada `santri_placements`. Tidak menghapus tabel/baris, tidak mengubah nilai, rapor, catatan, laporan harian, atau file upload.
+
+Jika tepat satu tahun aktif tersedia, hanya penempatan yang masih berjalan saat migrasi dikaitkan ke tahun tersebut. Penempatan yang sudah berakhir dan kasus tanpa tahun aktif/lebih dari satu tahun aktif tetap tanpa tahun (`Data lama`), agar tahunnya tidak ditebak. Tinjau tahun aktif sebelum deploy. Jalankan dalam maintenance agar tidak ada input yang masuk selama perubahan schema/atribusi ini.
+
+Ikuti backup dan langkah deployment di atas; tinjau migration lalu jalankan `php artisan migrate --force --no-interaction` setelah backup tersedia. Jangan menjalankan seeder/reset atau rollback otomatis. `down()` membuang kolom pengaitan tahun dan kehilangan atribusinya; bukan prosedur pemulihan data produksi.
+
+Sesudah deploy, periksa jumlah anggota pada tahun aktif, riwayat rapor lama/PDF, input nilai, laporan/foto lama, serta akses pembina. Tahun baru tidak langsung mendapat anggota: Admin → Asrama → pilih tahun → Kelola santri → pilih sumber → Tinjau penyalinan → Ya, salin penempatan. Sumber Data lama bisa dipakai bila atribusi tahun belum ada. Penyalinan membuat penempatan baru, tidak memindahkan/menyalin nilai atau laporan. Master asrama dan penugasan pembina untuk laporan harian tetap terpisah dari keanggotaan santri per tahun.
+
+Pengujian memakai SQLite in-memory; migrasi MySQL hosting dan tampilan browser hosting tetap perlu diperiksa saat deployment. Jangan mengklaim pengujian lokal sebagai bukti bahwa database hosting sudah diperbarui.

@@ -16,6 +16,12 @@ class Asrama extends Model
         return $this->belongsToMany(User::class)->withPivot('assignment_role', 'start_date', 'end_date');
     }
 
+    /** @return HasMany<SantriPlacement,$this> */
+    public function placements(): HasMany
+    {
+        return $this->hasMany(SantriPlacement::class);
+    }
+
     /** @return HasMany<DailyReport, $this> */
     public function reports(): HasMany
     {
@@ -25,7 +31,7 @@ class Asrama extends Model
     /** @return HasMany<SantriPlacement,$this> */
     public function currentPlacements(): HasMany
     {
-        return $this->hasMany(SantriPlacement::class)->whereDate('start_date', '<=', today())->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', today()));
+        return $this->hasMany(SantriPlacement::class)->currentYear()->ongoing();
     }
 
     protected function casts(): array
