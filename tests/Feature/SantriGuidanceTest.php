@@ -15,6 +15,7 @@ use App\Models\SantriAssessment;
 use App\Models\User;
 use App\Services\SantriAssessmentService;
 use App\Services\SantriService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -220,7 +221,7 @@ class SantriGuidanceTest extends TestCase
         foreach (range(1, 11) as $i) {
             app(SantriService::class)->save($this->admin, ['name' => sprintf('Santri %02d', $i), 'gender' => 'putra', 'asrama_id' => $this->asrama->id, 'is_active' => true]);
         }
-        $component = Livewire::actingAs($this->pembina)->test(SantriIndex::class)
+        $component = Livewire::actingAs($this->admin)->test(SantriIndex::class)
             ->assertSee('Santri 01')->assertDontSee('Santri 11');
         $component->call('setPage', 2)->assertSee('Santri 11')->assertDontSee('Santri 01');
         $component->set('search', 'Santri 01')->assertSee('Santri 01')->assertDontSee('Santri 11');
@@ -324,17 +325,43 @@ class SantriGuidanceTest extends TestCase
         $this->actingAs($this->coordinator)->get('/assessments')->assertOk()->assertDontSee('Atur periode & mata pelajaran', false)->assertDontSee('Tambah periode');
     }
 
-    public function test_rapor_has_no_input_when_admin_deactivates_period_and_is_paginated(): void
+    public function test_admin_rapor_stays_paginated_and_has_no_input_when_period_is_deactivated(): void
     {
         foreach (range(1, 11) as $i) {
             app(SantriService::class)->save($this->admin, ['name' => sprintf('Santri %02d', $i), 'asrama_id' => $this->asrama->id]);
         }
-        $component = Livewire::actingAs($this->pembina)->test(RaporAsrama::class)
+        $component = Livewire::actingAs($this->admin)->test(RaporAsrama::class)
             ->assertSee('Santri 01')->assertDontSee('Santri 11');
         $component->call('setPage', 2)->assertSee('Santri 11')->assertDontSee('Santri 01');
         $this->period->update(['is_active' => false]);
         $component->call('$refresh')->assertSee('Belum ada periode aktif')->assertDontSee('>Isi nilai</a>', false);
         $this->actingAs($this->pembina)->get('/santri/'.$this->santri->id.'/assess/'.$this->period->id)->assertForbidden();
         $this->get('/santri')->assertOk()->assertSee('Santri 01');
+    }
+
+    public function test_pembina_student_and_rapor_lists_show_all_members_without_pagination_but_keep_filters_and_access_scope(): void
+    {
+        foreach (['musyrif' => 'putra', 'musyrifah' => 'putri'] as $role => $gender) {
+            $user = User::factory()->create(['role' => $role]);
+            $asrama = Asrama::create(['name' => 'Asrama '.$gender, 'code' => $gender, 'gender' => $gender]);
+            $user->asramas()->attach($asrama, ['assignment_role' => $role, 'start_date' => today()->toDateString()]);
+            foreach (range(1, 11) as $i) {
+                app(SantriService::class)->save($this->admin, ['name' => sprintf('Anggota %02d', $i), 'asrama_id' => $asrama->id]);
+            }
+            app(SantriService::class)->save($this->admin, ['name' => 'Anggota nonaktif', 'asrama_id' => $asrama->id, 'is_active' => false]);
+            foreach ([SantriIndex::class => 'santris', RaporAsrama::class => 'students'] as $component => $viewKey) {
+                $page = Livewire::actingAs($user)->test($component)
+                    ->assertSet('asramaId', $component === RaporAsrama::class ? (string) $asrama->id : '')
+                    ->assertViewHas('isPaginated', false)
+                    ->assertViewHas($viewKey, fn ($students) => $students instanceof Collection && $students->count() === 11)
+                    ->assertSee('Anggota 01')->assertSee('Anggota 11')
+                    ->assertDontSee('Anggota nonaktif')->assertDontSee('Santri Uji')
+                    ->assertSee('<td>11</td>', false)
+                    ->call('setPage', 2)->assertSee('Anggota 01')->assertSee('Anggota 11');
+                $page->set('search', 'Anggota 11')->assertSee('Anggota 11')->assertDontSee('Anggota 01')
+                    ->set('search', '')->set('asramaId', (string) $this->asrama->id)
+                    ->assertViewHas($viewKey, fn ($students) => $students->isEmpty());
+            }
+        }
     }
 }

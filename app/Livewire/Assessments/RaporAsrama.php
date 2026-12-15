@@ -56,7 +56,8 @@ class RaporAsrama extends Component
             'selectedAspect' => $period ? $period->aspects->firstWhere('id', $this->aspectId) : null,
             'selectedAsrama' => $this->asramaId ? ($user->isAdmin() ? Asrama::where('is_active', true) : $user->assignedAsramas())->where('asramas.id', $this->asramaId)->first() : null,
             'period' => $period,
-            'students' => $query->orderBy('name')->orderBy('id')->paginate(10),
+            'isPaginated' => ! $user->isPembina(),
+            'students' => $user->isPembina() ? $query->orderBy('name')->orderBy('id')->get() : $query->orderBy('name')->orderBy('id')->paginate(10),
             'asramas' => $user->isAdmin() ? Asrama::where('is_active', true)->get() : $user->assignedAsramas()->get(),
         ])->layout('layouts.simus');
     }

@@ -73,11 +73,12 @@ Semua akses memerlukan akun aktif. Middleware `EnsureActive` juga memeriksa kesi
 
 ## Aturan aktif: santri dan asrama
 
+- Daftar Santri Binaan mempunyai filter kategori Semua/Putra/Putri berdasarkan gender identitas santri. Filter berpadu dengan pencarian/asrama/status dan tetap dibatasi visibleTo; pilihan Semua juga mencakup kategori yang belum diisi. Mengganti kategori kembali ke halaman pertama untuk daftar paginasi, tanpa mengubah kategori dalam modal edit.
 - Pada identitas santri, hanya nama wajib. NISN opsional dan unik jika diisi; pertahankan nol di depan sebagai string. Jangan kembali menggunakan NIS.
 - Tempat/tanggal lahir, nama ayah/ibu, kontak ayah/ibu, kategori, dan asrama dapat dilengkapi kemudian.
 - Santri tanpa penempatan hanya terlihat dalam cakupan admin. Pembina melihat santri aktif dari seluruh asrama penugasannya.
 - Santri mempunyai satu penempatan berjalan **per tahun ajaran**; riwayat bertanggal dan `academic_year_id` ada di `santri_placements`. Asrama tetap master permanen, anggota dipisahkan per tahun. Pembina dapat multi-asrama, santri tidak boleh memiliki dua penempatan berjalan pada tahun yang sama. `currentPlacement`, cakupan santri pembina, dan jumlah anggota default mengikuti tahun aktif global; jika tidak ada tahun aktif, fallback hanya ke data legacy tanpa tahun.
-- Admin Asrama: pilihan tahun default tahun aktif, pencarian nama/kode/lokasi dan urutan nama A–Z, pagination 10. Pilihan tahun pada daftar dan Kelola Santri dibawa melalui URL dan hanya mengubah tampilan, tidak mengaktifkan tahun global. Anggota, kandidat, dan jumlah anggota mengikuti tahun yang dipilih.
+- Admin Asrama: pilihan kategori Semua/Putra/Putri, pilihan tahun default tahun aktif, pencarian nama/kode/lokasi dan urutan nama A–Z, pagination 10. Pilihan tahun pada daftar dan Kelola Santri dibawa melalui URL dan hanya mengubah tampilan, tidak mengaktifkan tahun global. Anggota, kandidat, dan jumlah anggota mengikuti tahun yang dipilih.
 - **Asrama → Kelola santri:** form inline, cari nama/NISN, centang banyak santri, ringkasan pilihan, Batal pilih atau Batalkan semua, lalu Tambah Santri(jumlah). Pilihan bertahan lintas pencarian/halaman kandidat.
 - Hanya santri aktif, belum ditempatkan **pada tahun tujuan**, dan kategori cocok yang boleh ditambahkan. Asrama harus aktif. Batch memakai transaksi; satu pilihan tidak valid/stale membatalkan seluruh batch. Tidak otomatis mengambil santri dari asrama lain.
 - **Salin penempatan**: pilih tahun tujuan di Kelola Santri, pilih sumber tahun sebelumnya atau Data lama, lihat pratinjau pagination 10, klik Tinjau lalu konfirmasi. Menyalin anggota asrama yang sama; santri nonaktif/kategori berbeda/sudah ditempatkan di tahun tujuan dilewati. Tidak menimpa sumber/tujuan, tidak menyalin nilai/catatan/rapor, aman dijalankan ulang. Tahun baru tidak otomatis mewarisi anggota.
@@ -110,7 +111,7 @@ Semua akses memerlukan akun aktif. Middleware `EnsureActive` juga memeriksa kesi
 - Preferensi tampilan terakhir: nama pondok **15 pt kapital**, alamat **10 pt kapital**; judul laporan **12 pt kapital bergaris bawah**, subjudul Inggris **10 pt bold italic**. Logo 14 mm. Jangan mengulang desain lembut/title-case yang sudah ditolak pengguna.
 - Kota/penandatangan ada di config rapor; tanggal reviewed_at jika ada, tanggal cetak bila belum diperiksa. Pembina dari user pengisi, ruang Walisantri kosong.
 - Contoh sembilan aspek diuji satu halaman A4; panjang konten dapat menambah halaman. Saat mengubah PDF, render dan lihat hasilnya, jangan hanya mengandalkan tes HTTP.
-- Daftar utama memakai pagination 10, kecuali **input nilai per aspek**. No. pada tabel paginasi berlanjut dengan `firstItem() + $loop->index`; tabel tanpa pagination menggunakan `iteration`. Tabel identitas/tanda tangan PDF bukan daftar berulang yang perlu nomor.
+- Daftar utama memakai pagination 10, kecuali **input nilai per aspek** dan **Menu Santri + daftar Rapor Asrama khusus Musyrif/Musyrifah**, yang menampilkan semua santri sesuai filter/cakupan tanpa pagination. Admin dan koordinator pada dua daftar tersebut tetap pagination 10. No. pada tabel paginasi berlanjut dengan `firstItem() + $loop->index`; tabel tanpa pagination menggunakan `iteration`. Tabel identitas/tanda tangan PDF bukan daftar berulang yang perlu nomor.
 
 ## Cara melanjutkan pekerjaan
 

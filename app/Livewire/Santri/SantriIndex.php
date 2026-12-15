@@ -22,6 +22,9 @@ class SantriIndex extends Component
     public string $search = '';
 
     #[Url]
+    public string $filterGender = '';
+
+    #[Url]
     public string $asramaId = '';
 
     #[Url]
@@ -74,7 +77,7 @@ class SantriIndex extends Component
 
     public function updated(string $field): void
     {
-        if (in_array($field, ['search', 'asramaId', 'periodId', 'progress', 'active'])) {
+        if (in_array($field, ['search', 'asramaId', 'periodId', 'progress', 'active', 'filterGender'])) {
             $this->resetPage();
         }
     }
@@ -147,9 +150,10 @@ class SantriIndex extends Component
 
     public function render(): View
     {
+        abort_unless(in_array($this->filterGender, ['', 'putra', 'putri'], true), 404);
         $u = auth()->user();
         validator(['periodId' => $this->periodId, 'asramaId' => $this->asramaId, 'progress' => $this->progress, 'active' => $this->active, 'search' => $this->search], ['periodId' => 'nullable|integer', 'asramaId' => 'nullable|integer', 'progress' => 'in:,incomplete', 'active' => 'in:,0,1', 'search' => 'string|max:255'])->validate();
-        $q = Santri::visibleTo($u)->with('currentPlacement.asrama')->when($this->search, fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$this->search.'%')->orWhere('nisn', 'like', '%'.$this->search.'%')))->when($this->asramaId, fn ($q) => $q->whereHas('currentPlacement', fn ($q) => $q->where('asrama_id', $this->asramaId)));
+        $q = Santri::visibleTo($u)->when($this->filterGender !== '', fn ($query) => $query->where('gender', $this->filterGender))->with('currentPlacement.asrama')->when($this->search, fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$this->search.'%')->orWhere('nisn', 'like', '%'.$this->search.'%')))->when($this->asramaId, fn ($q) => $q->whereHas('currentPlacement', fn ($q) => $q->where('asrama_id', $this->asramaId)));
         if ($u->isAdmin()) {
             if ($this->active !== '') {
                 $q->where('is_active', $this->active === '1');
@@ -161,6 +165,6 @@ class SantriIndex extends Component
             $q->whereDoesntHave('assessments', fn ($q) => $q->visibleTo($u)->where('assessment_period_id', $this->periodId)->whereIn('status', ['submitted', 'approved']));
         }
 
-        return view('livewire.santri.index', ['pendingDeletion' => $this->deleteId ? Santri::find($this->deleteId) : null, 'santris' => $q->orderBy('name')->orderBy('id')->paginate(10), 'asramas' => $u->isAdmin() ? Asrama::where('is_active', true)->get() : $u->assignedAsramas()->get(), 'periods' => AssessmentPeriod::orderByDesc('start_date')->get()])->layout('layouts.simus');
+        return view('livewire.santri.index', ['pendingDeletion' => $this->deleteId ? Santri::find($this->deleteId) : null, 'isPaginated' => ! $u->isPembina(), 'santris' => $u->isPembina() ? $q->orderBy('name')->orderBy('id')->get() : $q->orderBy('name')->orderBy('id')->paginate(10), 'asramas' => $u->isAdmin() ? Asrama::where('is_active', true)->get() : $u->assignedAsramas()->get(), 'periods' => AssessmentPeriod::orderByDesc('start_date')->get()])->layout('layouts.simus');
     }
 }

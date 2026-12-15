@@ -24,6 +24,14 @@ class ManageAsrama extends Component
     #[Url]
     public string $yearId = '';
 
+    #[Url]
+    public string $filterGender = '';
+
+    public function updatedFilterGender(): void
+    {
+        $this->resetPage();
+    }
+
     public function updatedYearId(): void
     {
         $this->resetPage();
@@ -73,7 +81,7 @@ class ManageAsrama extends Component
 
     public function cancel(): void
     {
-        $this->resetExcept('paginators', 'search', 'yearId');
+        $this->resetExcept('paginators', 'search', 'yearId', 'filterGender');
         $this->resetValidation();
     }
 
@@ -88,6 +96,7 @@ class ManageAsrama extends Component
 
     public function render(): View
     {
+        abort_unless(in_array($this->filterGender, ['', 'putra', 'putri'], true), 404);
         abort_unless(auth()->user()->isAdmin(), 403);
 
         validator(['search' => $this->search], ['search' => 'string|max:255'])->validate();
@@ -95,6 +104,6 @@ class ManageAsrama extends Component
         abort_unless($this->yearId === 'legacy' || (ctype_digit($this->yearId) && AcademicYear::whereKey($this->yearId)->exists()), 404);
         $yearId = $this->yearId === 'legacy' ? null : (int) $this->yearId;
 
-        return view('livewire.admin.asrama', ['years' => AcademicYear::orderByDesc('start_date')->orderByDesc('id')->get(), 'records' => Asrama::withCount(['placements as current_placements_count' => fn ($query) => $query->forYear($yearId)->ongoing()])->when(trim($this->search) !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', '%'.trim($this->search).'%')->orWhere('code', 'like', '%'.trim($this->search).'%')->orWhere('unit', 'like', '%'.trim($this->search).'%')))->orderBy('name')->orderBy('id')->paginate(10)])->layout('layouts.simus');
+        return view('livewire.admin.asrama', ['years' => AcademicYear::orderByDesc('start_date')->orderByDesc('id')->get(), 'records' => Asrama::withCount(['placements as current_placements_count' => fn ($query) => $query->forYear($yearId)->ongoing()])->when($this->filterGender !== '', fn ($query) => $query->where('gender', $this->filterGender))->when(trim($this->search) !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', '%'.trim($this->search).'%')->orWhere('code', 'like', '%'.trim($this->search).'%')->orWhere('unit', 'like', '%'.trim($this->search).'%')))->orderBy('name')->orderBy('id')->paginate(10)])->layout('layouts.simus');
     }
 }

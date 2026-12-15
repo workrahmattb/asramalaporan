@@ -31,6 +31,10 @@ Route settings berada di `routes/settings.php`, autentikasi di Fortify/provider/
 | assessments.print | SantriAssessmentPrintController | AssessmentPdfService / policy print |
 | santri.print-asrama, santri.leger | AssessmentExportController | AssessmentPdfService, XlsxExportService |
 
+ManageAsrama dan SantriIndex memiliki filterGender URL (kosong/putra/putri) yang terpisah dari field gender pada editor. Filter mengerucutkan query tanpa mengubah visibleTo, tahun, status atau penempatan.
+
+Daftar SantriIndex dan RaporAsrama mengembalikan collection lengkap untuk pembina (`isPembina`), paginator 10 untuk admin/koordinator; flag `isPaginated` mengatur jumlah, nomor urut dan tautan pagination di Blade. Scope penempatan/tahun aktif serta filter tetap sama.
+
 Komponen ditulis relatif terhadap `app/Livewire`, controller terhadap `app/Http/Controllers`. Path/parameter persis ada di routes, gunakan named route. Route statis `/santri/rapor-asrama/...` harus tetap sebelum `/santri/{santri}`. Route lama `admin/assessment-periods` redirect ke Tahun Ajaran; bukan halaman pengelolaan global kedua.
 
 `Admin/ManageAssessmentPeriods` masih digunakan untuk modal rubrik semester melalui komponen terpusat; keberadaannya tidak berarti admin harus membuat periode di dua tempat.
