@@ -11,8 +11,8 @@
     </section>
     @if($selectedYear)
     <section class="panel space-y-4">
-        <h2>Salin penempatan santri</h2>
-        <p class="caption">Salin anggota asrama ini ke {{ $selectedYear->name }}. Tahun tujuan tetap terpisah dari sumber; nilai, catatan, dan rapor tidak disalin atau diubah.</p>
+        <h2>Pilih santri dari tahun sumber</h2>
+        <p class="caption">Pilih tahun sumber lalu centang santri yang akan ditempatkan di {{ $selectedYear->name }}.</p>
         <label for="asrama-source-year">Tahun sumber<select id="asrama-source-year" name="sourceYearId" wire:model.live="sourceYearId"><option value="">Pilih tahun sumber</option><option value="legacy">Data lama (belum terkait tahun)</option>@foreach($years as $year)@if($year->id !== $selectedYear->id && ($year->start_date && $selectedYear->start_date ? $year->start_date->lt($selectedYear->start_date) : $year->id < $selectedYear->id))<option value="{{ $year->id }}">{{ $year->name }}</option>@endif @endforeach</select></label>
         @if($copyCandidates)
         <p class="caption" role="status">{{ $copyCandidates->total() }} anggota pada sumber · {{ count($copyStudentIds) }} santri dipilih. Santri nonaktif, kategori berbeda, atau yang sudah ditempatkan di tahun tujuan akan dilewati.</p>
@@ -22,6 +22,11 @@
         @forelse($copyCandidates as $candidate)<tr wire:key="copy-{{ $yearId }}-{{ $sourceYearId }}-{{ $candidate->id }}"><td><input type="checkbox" wire:model.live="copyStudentIds" value="{{ $candidate->id }}" aria-label="Pilih {{ $candidate->name }} untuk disalin" @disabled(!in_array((string) $candidate->id, $eligibleCopyIds, true) || !$asrama->is_active) wire:loading.attr="disabled" wire:target="copyStudents,toggleAllCopyStudents"></td><td>{{ $copyCandidates->firstItem() + $loop->index }}</td><td>{{ $candidate->name }}</td><td>{{ in_array((string) $candidate->id, $eligibleCopyIds, true) ? 'Bisa dipilih' : 'Tidak tersedia · dilewati' }}</td></tr>@empty<tr><td colspan="4" class="table-empty">Tidak ada anggota pada sumber ini.</td></tr>@endforelse
         </tbody></table></div>{{ $copyCandidates->links(data: ['scrollTo' => false]) }}
         @endif
+    </section>
+    @if(count($copyStudentIds))
+    <section class="panel space-y-4" aria-labelledby="copy-placement-heading">
+        <h2 id="copy-placement-heading">Salin penempatan santri</h2>
+        <p class="caption" role="status">{{ count($copyStudentIds) }} santri dipilih untuk disalin ke {{ $selectedYear->name }}. Tahun tujuan tetap terpisah dari sumber; nilai, catatan, dan rapor tidak disalin atau diubah.</p>
         @if($confirmingCopy)
         <div class="notice" role="status">Salin <strong>{{ count($reviewedCopyStudentIds) }} santri yang dipilih</strong> ke <strong>{{ $selectedYear->name }}</strong>? Penempatan yang sudah ada tidak akan ditimpa.</div>
         <div class="flex flex-wrap gap-3"><button type="button" wire:click="copyStudents" wire:loading.attr="disabled" wire:target="copyStudents"><span wire:loading.remove wire:target="copyStudents">Ya, salin penempatan</span><span wire:loading wire:target="copyStudents">Menyalin…</span></button><button type="button" class="button-secondary" wire:click="$set('confirmingCopy', false)">Batal</button></div>
@@ -29,6 +34,7 @@
         <button type="button" class="button-secondary" wire:click="confirmCopy" wire:loading.attr="disabled" @disabled(!$sourceYearId || !count($copyStudentIds) || !$asrama->is_active)>Tinjau penyalinan</button>
         @endif
     </section>
+    @endif
     @endif
     @if($canManageRoster)
     <section class="panel space-y-4">

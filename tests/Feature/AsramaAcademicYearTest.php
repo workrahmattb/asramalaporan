@@ -228,10 +228,11 @@ class AsramaAcademicYearTest extends TestCase
         $inactive->update(['is_active' => false]);
         $page = Livewire::actingAs($this->admin)->test(ManageAsramaStudents::class, ['asrama' => $this->asrama])
             ->set('yearId', (string) $new->id)->set('sourceYearId', (string) $old->id)
+            ->assertDontSee('Salin penempatan santri')->assertDontSee('Tinjau penyalinan')
             ->call('confirmCopy')->assertHasErrors('copyStudentIds')
-            ->call('toggleAllCopyStudents')->assertSet('copyStudentIds', array_map('strval', $ids))
+            ->call('toggleAllCopyStudents')->assertSet('copyStudentIds', array_map('strval', $ids))->assertSee('Salin penempatan santri')->assertSee('Tinjau penyalinan')
             ->call('setPage', 2, 'copyPage')->assertSet('copyStudentIds', array_map('strval', $ids))
-            ->call('toggleAllCopyStudents')->assertSet('copyStudentIds', [])
+            ->call('toggleAllCopyStudents')->assertSet('copyStudentIds', [])->assertDontSee('Salin penempatan santri')->assertDontSee('Tinjau penyalinan')
             ->set('copyStudentIds', [(string) $ids[0], (string) $ids[10]])
             ->call('confirmCopy')->assertSet('confirmingCopy', true);
         $page->set('copyStudentIds', [(string) $ids[10]])->assertSet('confirmingCopy', false)
