@@ -170,7 +170,7 @@ Buka aplikasi dan periksa sebagai admin serta akun pembina yang berwenang:
 - Nilai/rapor lama, catatan pembinaan dan cetak PDF masih tersedia.
 - Tahun aktif dan jumlah anggota cocok dengan catatan sebelum update. Jika tampak kosong, periksa pilihan tahun dan **Data lama** dahulu; jangan menginput ulang semua santri atau menjalankan seeder.
 - Admin → Asrama → pilih tahun → Kelola santri menampilkan anggota tahun yang dipilih. Pilihan ini tidak mengganti tahun global.
-- Tahun baru kosong sampai anggota ditambah/disalin. Pilih sumber, tinjau dan konfirmasi **Salin penempatan** bila memang diperlukan. Jangan memakai salin sebagai percobaan pada tahun/asrama yang salah.
+- Tahun baru kosong sampai anggota ditambah/disalin. Pilih sumber, centang santri yang dipilih (atau Pilih semua untuk seluruh halaman kandidat layak), tinjau dan konfirmasi **Salin penempatan** bila memang diperlukan. Jangan memakai salin sebagai percobaan pada tahun/asrama yang salah.
 - Pembina melihat santri dalam tahun aktif dan cakupan asramanya. Hindari mengubah nilai sungguhan hanya untuk smoke check; gunakan data percobaan terpisah bila perlu menguji penyimpanan.
 
 ## Jika ada masalah

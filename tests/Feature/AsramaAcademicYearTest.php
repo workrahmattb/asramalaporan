@@ -10,6 +10,7 @@ use App\Models\Asrama;
 use App\Models\DailyReport;
 use App\Models\DailyTask;
 use App\Models\Santri;
+use App\Models\SantriPlacement;
 use App\Models\User;
 use App\Services\AcademicPeriodService;
 use App\Services\AcademicYearService;
@@ -98,13 +99,14 @@ class AsramaAcademicYearTest extends TestCase
             ->set('yearId', (string) $new->id)->set('sourceYearId', (string) $old->id)
             ->assertSee('Ahmad')->call('copyStudents')->assertHasErrors('sourceYearId');
         $this->assertDatabaseCount('santri_placements', 1);
-        $component->call('confirmCopy')->assertSet('confirmingCopy', true)->call('copyStudents')->assertHasNoErrors()->assertSee('1 santri berhasil disalin');
+        $component->set('copyStudentIds', [(string) $student->id])->call('confirmCopy')->assertSet('confirmingCopy', true)->call('copyStudents')->assertHasNoErrors()->assertSee('1 santri berhasil disalin');
         $this->assertDatabaseCount('santri_placements', 2);
         foreach ($tables as $table) {
             $actual = DB::table($table)->when($table === 'santri_placements', fn ($q) => $q->where('academic_year_id', $old->id))->orderBy('id')->get()->toJson();
             $this->assertSame($before[$table], $actual, $table.' must not be rewritten');
         }
-        $component->call('confirmCopy')->call('copyStudents')->assertHasNoErrors()->assertSee('0 santri berhasil disalin');
+        $component->call('confirmCopy')->assertHasErrors('copyStudentIds');
+        $this->assertSame(['copied' => 0, 'skipped' => 1], app(AsramaStudentService::class)->copyFromYear($this->admin, $this->asrama->id, $old->id, $new->id, [$student->id]));
         app(AcademicYearService::class)->toggleYear($this->admin, $new->id);
         $this->assertSame($new->id, $student->fresh()->currentPlacement->academic_year_id);
         $this->assertSame($old->id, $report->fresh()->period->academic_year_id);
@@ -132,7 +134,7 @@ class AsramaAcademicYearTest extends TestCase
         $service->assignMany($this->admin, $other->id, [$placed->id], $new->id);
         $inactive->update(['is_active' => false]);
         $wrong->update(['gender' => 'putri']);
-        $result = $service->copyFromYear($this->admin, $this->asrama->id, $old->id, $new->id);
+        $result = $service->copyFromYear($this->admin, $this->asrama->id, $old->id, $new->id, [$placed->id, $inactive->id, $wrong->id]);
         $this->assertSame(['copied' => 0, 'skipped' => 3], $result);
         $this->assertDatabaseHas('santri_placements', ['santri_id' => $placed->id, 'academic_year_id' => $new->id, 'asrama_id' => $other->id]);
         $this->assertDatabaseCount('santri_placements', 4);
@@ -168,10 +170,10 @@ class AsramaAcademicYearTest extends TestCase
         $new = $this->year('2027/2028', '2027-07-01');
         $student = $this->student('Ahmad');
         $component = Livewire::actingAs($this->admin)->test(ManageAsramaStudents::class, ['asrama' => $this->asrama])
-            ->call('selectStudent', $student->id)->set('sourceYearId', 'legacy')->call('confirmCopy')
+            ->call('selectStudent', $student->id)->set('sourceYearId', 'legacy')->set('copyStudentIds', [(string) $student->id])->call('confirmCopy')
             ->call('setPage', 2)->set('yearId', (string) $new->id)
             ->assertSet('studentIds', [])->assertSet('sourceYearId', '')->assertSet('confirmingCopy', false)->assertSet('paginators.page', 1)
-            ->set('sourceYearId', (string) $new->id)->call('confirmCopy')->call('copyStudents')->assertHasErrors('sourceYearId');
+            ->set('sourceYearId', (string) $new->id)->set('copyStudentIds', [(string) $student->id])->call('confirmCopy')->call('copyStudents')->assertHasErrors('sourceYearId');
         $component->set('yearId', 'legacy')->set('studentIds', [$student->id])->call('save')->assertHasErrors('yearId');
         $this->assertDatabaseCount('santri_placements', 0);
         $this->actingAs($this->admin)->get(route('admin.asramas', ['yearId' => 999999]))->assertNotFound();
@@ -208,6 +210,55 @@ class AsramaAcademicYearTest extends TestCase
             $id = DB::table('santri_placements')->insertGetId(['santri_id' => $student->id, 'asrama_id' => $this->asrama->id, 'start_date' => '2026-07-01', 'end_date' => null]);
             $migration->up();
             $this->assertDatabaseHas('santri_placements', ['id' => $id, 'academic_year_id' => null, 'asrama_id' => $this->asrama->id]);
+        }
+    }
+
+    public function test_copy_checkboxes_select_all_across_pages_keep_individual_choices_and_only_copy_selected_students(): void
+    {
+        $old = $this->year('2026/2027', '2026-07-01', true);
+        $new = $this->year('2027/2028', '2027-07-01');
+        $ids = [];
+        foreach (range(1, 11) as $i) {
+            $student = $this->student(sprintf('Sumber %02d', $i));
+            $ids[] = $student->id;
+        }
+        app(AsramaStudentService::class)->assignMany($this->admin, $this->asrama->id, $ids, $old->id);
+        $inactive = $this->student('Nonaktif');
+        app(AsramaStudentService::class)->assignMany($this->admin, $this->asrama->id, [$inactive->id], $old->id);
+        $inactive->update(['is_active' => false]);
+        $page = Livewire::actingAs($this->admin)->test(ManageAsramaStudents::class, ['asrama' => $this->asrama])
+            ->set('yearId', (string) $new->id)->set('sourceYearId', (string) $old->id)
+            ->call('confirmCopy')->assertHasErrors('copyStudentIds')
+            ->call('toggleAllCopyStudents')->assertSet('copyStudentIds', array_map('strval', $ids))
+            ->call('setPage', 2, 'copyPage')->assertSet('copyStudentIds', array_map('strval', $ids))
+            ->call('toggleAllCopyStudents')->assertSet('copyStudentIds', [])
+            ->set('copyStudentIds', [(string) $ids[0], (string) $ids[10]])
+            ->call('confirmCopy')->assertSet('confirmingCopy', true);
+        $page->set('copyStudentIds', [(string) $ids[10]])->assertSet('confirmingCopy', false)
+            ->call('copyStudents')->assertHasErrors('sourceYearId');
+        $page->call('confirmCopy')->call('copyStudents')->assertHasNoErrors()->assertSet('copyStudentIds', []);
+        $this->assertSame([$ids[10]], SantriPlacement::forYear($new->id)->pluck('santri_id')->all());
+        $this->assertSame(12, SantriPlacement::forYear($old->id)->count());
+        $page->call('toggleAllCopyStudents')->assertSet('copyStudentIds', array_map('strval', array_slice($ids, 0, 10)))
+            ->set('sourceYearId', 'legacy')->assertSet('copyStudentIds', [])->assertSet('confirmingCopy', false);
+    }
+
+    public function test_copy_rejects_forged_source_members_and_duplicate_ids_without_partial_writes(): void
+    {
+        $old = $this->year('2026/2027', '2026-07-01', true);
+        $new = $this->year('2027/2028', '2027-07-01');
+        $member = $this->student('Anggota sumber');
+        $outside = $this->student('Bukan anggota');
+        $service = app(AsramaStudentService::class);
+        $service->assignMany($this->admin, $this->asrama->id, [$member->id], $old->id);
+        foreach ([[$member->id, $outside->id], [$member->id, $member->id]] as $ids) {
+            try {
+                $service->copyFromYear($this->admin, $this->asrama->id, $old->id, $new->id, $ids);
+                $this->fail('Invalid source selection must be rejected.');
+            } catch (ValidationException $exception) {
+                $this->assertTrue(collect(array_keys($exception->errors()))->contains(fn ($key) => str_starts_with($key, 'copyStudentIds')));
+            }
+            $this->assertSame(0, SantriPlacement::forYear($new->id)->count());
         }
     }
 }

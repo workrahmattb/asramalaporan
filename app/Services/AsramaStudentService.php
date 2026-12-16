@@ -75,12 +75,18 @@ class AsramaStudentService
         }, 3);
     }
 
-    /** @return array{copied:int,skipped:int} */
-    public function copyFromYear(User $user, int $asramaId, ?int $sourceYearId, int $targetYearId): array
+    /**
+     * @param  list<int|string>  $studentIds
+     * @return array{copied:int,skipped:int}
+     */
+    public function copyFromYear(User $user, int $asramaId, ?int $sourceYearId, int $targetYearId, array $studentIds): array
     {
         Gate::forUser($user)->authorize('manage', Santri::class);
 
-        return DB::transaction(function () use ($user, $asramaId, $sourceYearId, $targetYearId): array {
+        Validator::make(['copyStudentIds' => $studentIds], ['copyStudentIds' => 'required|array|min:1', 'copyStudentIds.*' => 'required|integer|distinct'])->validate();
+        $studentIds = array_map('intval', $studentIds);
+
+        return DB::transaction(function () use ($user, $asramaId, $sourceYearId, $targetYearId, $studentIds): array {
             $years = AcademicYear::whereIn('id', array_filter([$sourceYearId, $targetYearId]))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $target = $years->get($targetYearId);
             $source = $sourceYearId ? $years->get($sourceYearId) : null;
@@ -91,9 +97,15 @@ class AsramaStudentService
             if (! $asrama->is_active) {
                 throw ValidationException::withMessages(['asrama_id' => 'Aktifkan asrama sebelum menyalin penempatan.']);
             }
-            $ids = SantriPlacement::forYear($sourceYearId)->ongoing()->where('asrama_id', $asramaId)->pluck('santri_id')->unique();
+            $ids = SantriPlacement::forYear($sourceYearId)->ongoing()->where('asrama_id', $asramaId)->whereIn('santri_id', $studentIds)->pluck('santri_id')->unique();
+            if ($ids->count() !== count($studentIds)) {
+                throw ValidationException::withMessages(['copyStudentIds' => 'Pilihan santri tidak sesuai anggota sumber. Muat ulang dan pilih kembali.']);
+            }
             $students = Santri::with(['placements' => fn ($query) => $query->forYear($targetYearId)->ongoing()])->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
             $sourceMembers = SantriPlacement::forYear($sourceYearId)->ongoing()->where('asrama_id', $asramaId)->whereIn('santri_id', $ids)->lockForUpdate()->pluck('santri_id');
+            if ($sourceMembers->count() !== count($studentIds) || $students->count() !== count($studentIds)) {
+                throw ValidationException::withMessages(['copyStudentIds' => 'Anggota sumber berubah. Muat ulang dan pilih kembali.']);
+            }
             $eligible = $students->filter(fn (Santri $student) => $sourceMembers->contains($student->id) && $student->is_active
                 && (! $asrama->gender || ! $student->gender || $asrama->gender === $student->gender)
                 && $student->placements->isEmpty())->values()->map(fn (Santri $student): int => $student->id)->all();

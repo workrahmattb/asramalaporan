@@ -28,6 +28,13 @@ class ManageAsramaStudents extends Component
 
     public bool $confirmingCopy = false;
 
+    /** @var list<int|string> */
+    public array $copyStudentIds = [];
+
+    /** @var list<int> */
+    #[Locked]
+    public array $reviewedCopyStudentIds = [];
+
     public bool $showDropdown = false;
 
     public bool $confirmingRemoval = false;
@@ -80,21 +87,54 @@ class ManageAsramaStudents extends Component
         $this->selectedYearId();
         $this->clearSelection();
         $this->cancelRemove();
-        $this->reset('notice', 'sourceYearId', 'confirmingCopy');
+        $this->reset('notice', 'sourceYearId', 'confirmingCopy', 'copyStudentIds', 'reviewedCopyStudentIds');
         $this->resetPage('copyPage');
         $this->resetPage();
     }
 
     public function updatedSourceYearId(): void
     {
-        $this->confirmingCopy = false;
+        $this->reset('copyStudentIds', 'reviewedCopyStudentIds', 'confirmingCopy', 'notice');
+        $this->resetValidation('copyStudentIds');
         $this->resetPage('copyPage');
+    }
+
+    /** @return Builder<Santri> */
+    private function copySourceStudents(): Builder
+    {
+        return Santri::whereHas('placements', fn ($query) => $query->forYear($this->sourceYearId === 'legacy' ? null : (int) $this->sourceYearId)->ongoing()->where('asrama_id', $this->asramaId));
+    }
+
+    /** @return Builder<Santri> */
+    private function eligibleCopyStudents(): Builder
+    {
+        $asrama = Asrama::findOrFail($this->asramaId);
+
+        return $this->copySourceStudents()->where('is_active', true)
+            ->when($asrama->gender, fn ($query) => $query->where(fn ($query) => $query->whereNull('gender')->orWhere('gender', $asrama->gender)))
+            ->whereDoesntHave('placements', fn ($query) => $query->forYear($this->selectedYearId())->ongoing());
+    }
+
+    public function updatedCopyStudentIds(): void
+    {
+        $this->reset('confirmingCopy', 'reviewedCopyStudentIds', 'notice');
+        $this->resetValidation('copyStudentIds');
+    }
+
+    public function toggleAllCopyStudents(): void
+    {
+        $this->authorizeRosterWrite();
+        $this->validate(['sourceYearId' => $this->sourceYearId === 'legacy' ? 'in:legacy' : 'required|integer|exists:academic_years,id']);
+        $ids = $this->eligibleCopyStudents()->orderBy('id')->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $this->copyStudentIds = $ids !== [] && count(array_diff($ids, array_map('strval', $this->copyStudentIds))) === 0 ? [] : array_values($ids);
+        $this->updatedCopyStudentIds();
     }
 
     public function confirmCopy(): void
     {
         $this->authorizeRosterWrite();
-        $this->validate(['sourceYearId' => 'required']);
+        $this->validate(['sourceYearId' => $this->sourceYearId === 'legacy' ? 'in:legacy' : 'required|integer|exists:academic_years,id', 'copyStudentIds' => 'required|array|min:1', 'copyStudentIds.*' => 'required|integer|distinct']);
+        $this->reviewedCopyStudentIds = array_map('intval', $this->copyStudentIds);
         $this->confirmingCopy = true;
     }
 
@@ -106,10 +146,16 @@ class ManageAsramaStudents extends Component
 
             return;
         }
-        $this->validate(['sourceYearId' => $this->sourceYearId === 'legacy' ? 'in:legacy' : 'required|integer|exists:academic_years,id']);
-        $result = app(AsramaStudentService::class)->copyFromYear(auth()->user(), $this->asramaId, $this->sourceYearId === 'legacy' ? null : (int) $this->sourceYearId, $this->selectedYearId());
+        $this->validate(['sourceYearId' => $this->sourceYearId === 'legacy' ? 'in:legacy' : 'required|integer|exists:academic_years,id', 'copyStudentIds' => 'required|array|min:1', 'copyStudentIds.*' => 'required|integer|distinct']);
+        if (array_map('intval', $this->copyStudentIds) !== $this->reviewedCopyStudentIds) {
+            $this->updatedCopyStudentIds();
+            $this->addError('copyStudentIds', 'Santri yang dipilih berubah. Tinjau kembali sebelum menyalin.');
+
+            return;
+        }
+        $result = app(AsramaStudentService::class)->copyFromYear(auth()->user(), $this->asramaId, $this->sourceYearId === 'legacy' ? null : (int) $this->sourceYearId, $this->selectedYearId(), $this->copyStudentIds);
         $this->clearSelection();
-        $this->confirmingCopy = false;
+        $this->reset('confirmingCopy', 'copyStudentIds', 'reviewedCopyStudentIds');
         $this->resetPage();
         $this->notice = $result['copied'].' santri berhasil disalin. '.$result['skipped'].' dilewati karena sudah ditempatkan, nonaktif, atau kategorinya berbeda. Nilai dan rapor tidak disalin.';
     }
@@ -215,7 +261,8 @@ class ManageAsramaStudents extends Component
             ->orderBy('name')->orderBy('id');
 
         return view('livewire.admin.manage-asrama-students', [
-            'copyCandidates' => $this->sourceYearId !== '' ? Santri::whereHas('placements', fn ($query) => $query->forYear($this->sourceYearId === 'legacy' ? null : (int) $this->sourceYearId)->ongoing()->where('asrama_id', $asrama->id))->orderBy('name')->orderBy('id')->paginate(10, pageName: 'copyPage') : null,
+            'eligibleCopyIds' => $this->sourceYearId !== '' ? $this->eligibleCopyStudents()->pluck('id')->map(fn ($id) => (string) $id)->all() : [],
+            'copyCandidates' => $this->sourceYearId !== '' ? $this->copySourceStudents()->orderBy('name')->orderBy('id')->paginate(10, pageName: 'copyPage') : null,
             'years' => AcademicYear::orderByDesc('start_date')->orderByDesc('id')->get(),
             'selectedYear' => $yearId ? AcademicYear::findOrFail($yearId) : null,
             'canManageRoster' => $yearId !== null || ! AcademicYear::where('is_active', true)->exists(),
