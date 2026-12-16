@@ -173,6 +173,12 @@ Buka aplikasi dan periksa sebagai admin serta akun pembina yang berwenang:
 - Tahun baru kosong sampai anggota ditambah/disalin. Pilih sumber, centang santri yang dipilih (atau Pilih semua untuk seluruh halaman kandidat layak), tinjau dan konfirmasi **Salin penempatan** bila memang diperlukan. Jangan memakai salin sebagai percobaan pada tahun/asrama yang salah.
 - Pembina melihat santri dalam tahun aktif dan cakupan asramanya. Hindari mengubah nilai sungguhan hanya untuk smoke check; gunakan data percobaan terpisah bila perlu menguji penyimpanan.
 
+## Pemindahan antar asrama (update 16 Desember 2026)
+
+Fitur checklist dan pindah massal tidak menambah migration baru. Migration tahun ajaran di bagian E tetap harus sudah Ran. Sertakan source, Blade, dokumentasi dan tes baru `AsramaTransferTest.php` saat commit; langkah staging pada bagian A sudah mencakupnya.
+
+Admin → Asrama → pilih tahun → Kelola santri → centang anggota di tabel (atau pilih semua hasil pencarian, lintas halaman) → pilih asrama tujuan → Tinjau pemindahan → konfirmasi. Pilihan bertahan saat pencarian/pagination. Penempatan asal ditutup dan tujuan dibuat pada tahun yang dipilih; nilai/rapor/catatan lama serta tahun lain tetap. Rapor tersimpan tetap memakai asrama asal, sehingga koreksi periode yang sama perlu admin. Jangan mencoba pemindahan data sungguhan hanya untuk smoke check deployment.
+
 ## Jika ada masalah
 
 Jika error berpotensi memengaruhi data, aktifkan maintenance kembali dan simpan pesan error/commit/migration status. Jangan mereset database. Sebelum mengembalikan source, periksa kecocokannya dengan schema saat ini; sebelum restore SQL, pertimbangkan input yang masuk sesudah backup. Restore backup dapat menimpa input baru, sehingga **jangan restore otomatis atau menimpa produksi tanpa rencana pemulihan**.

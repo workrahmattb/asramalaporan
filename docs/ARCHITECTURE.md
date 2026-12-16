@@ -45,6 +45,7 @@ Komponen ditulis relatif terhadap `app/Livewire`, controller terhadap `app/Http/
 - ReportStatisticsService: rekap harian/bulanan menurut cakupan dan riwayat penempatan; perubahan pagination tidak boleh membatasi datanya untuk ekspor/perhitungan.
 - SantriService: identitas, perubahan penempatan, catatan, hapus identitas tanpa riwayat.
 - AsramaStudentService: assign satu/banyak per tahun, validasi atomik pilihan, lock tahun/asrama lalu santri berurutan, keluarkan pada tahun terpilih tanpa menghapus identitas. copyFromYear mewajibkan daftar ID santri terpilih dan memeriksa seluruhnya masih anggota sumber sebelum transaksi menyimpan. UI menyimpan snapshot pilihan yang sudah ditinjau (Locked); centang semua mencakup kandidat layak lintas halaman. Service menyalin anggota sumber terpilih ke tahun lebih baru pada master asrama yang sama, melewati anggota tidak layak/sudah ditempatkan; nilai dan rapor tidak diubah.
+- AsramaStudentService::transferMany: admin aktif, pilihan ID distinct dan tahun eksplisit; lock tahun lalu kedua asrama menurut ID, santri dan penempatan. Validasi seluruh anggota aktif masih pada asal dan tidak punya penempatan ganda sebelum menutup asal/membuat tujuan secara atomik. Tidak mengubah assessment/snapshot atau riwayat tahun lain.
 - AcademicYearService: tahun + dua semester, aktivasi/nonaktif dan penghapusan yang dibatasi riwayat.
 - AcademicPeriodService: periode aktif global dan penggantian aktivasi.
 - AspectGradeService: konteks batch nilai asrama/aspek, baris yang berwenang, transaksi; tidak lagi memiliki batas 10 santri.
@@ -109,7 +110,7 @@ Batas tanggal, snapshot, uniqueness, version, policy dan transaksi sama pentingn
 | Harian/status/foto | SimusTest, ReportMonitoringTest, ReportHistoryPaginationTest |
 | Statistik/dashboard | DashboardPaginationTest, RemainingListPaginationTest, ReportMonitoringTest |
 | Seeder/kredensial | SimusSeederTest, Auth/*, PembinaEditorTest |
-| Asrama/pilihan banyak/kegiatan/pagination | AsramaStudentTest, AsramaAcademicYearTest, RemainingListPaginationTest |
+| Asrama/pilihan banyak/kegiatan/pagination | AsramaStudentTest, AsramaAcademicYearTest, AsramaTransferTest, RemainingListPaginationTest |
 | Santri/keluarga/scope/catatan | SantriGuidanceTest, SantriDeletionTest |
 | Tahun/semester global | AcademicYearFlowTest, GlobalAcademicPeriodTest |
 | Nilai batch/snapshot/versi | AspectGradeFlowTest, SantriGuidanceTest |

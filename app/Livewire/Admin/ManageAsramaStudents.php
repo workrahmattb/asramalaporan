@@ -51,6 +51,20 @@ class ManageAsramaStudents extends Component
 
     public string $notice = '';
 
+    /** @var list<int|string> */
+    public array $transferStudentIds = [];
+
+    public string $targetAsramaId = '';
+
+    public bool $confirmingTransfer = false;
+
+    /** @var list<int> */
+    #[Locked]
+    public array $reviewedTransferStudentIds = [];
+
+    #[Locked]
+    public ?int $reviewedTargetAsramaId = null;
+
     public function mount(Asrama $asrama): void
     {
         $this->authorize('manage', Santri::class);
@@ -87,6 +101,7 @@ class ManageAsramaStudents extends Component
         $this->selectedYearId();
         $this->clearSelection();
         $this->cancelRemove();
+        $this->clearTransferSelection();
         $this->reset('notice', 'sourceYearId', 'confirmingCopy', 'copyStudentIds', 'reviewedCopyStudentIds');
         $this->resetPage('copyPage');
         $this->resetPage();
@@ -158,6 +173,86 @@ class ManageAsramaStudents extends Component
         $this->reset('confirmingCopy', 'copyStudentIds', 'reviewedCopyStudentIds');
         $this->resetPage();
         $this->notice = $result['copied'].' santri berhasil disalin. '.$result['skipped'].' dilewati karena sudah ditempatkan, nonaktif, atau kategorinya berbeda. Nilai dan rapor tidak disalin.';
+    }
+
+    /** @return Builder<Santri> */
+    private function memberStudents(): Builder
+    {
+        return Santri::whereHas('placements', fn ($query) => $query->forYear($this->selectedYearId())->ongoing()->where('asrama_id', $this->asramaId))
+            ->when($this->search, fn ($query) => $query->where(fn ($query) => $query->where('name', 'like', '%'.$this->search.'%')->orWhere('nisn', 'like', '%'.$this->search.'%')));
+    }
+
+    public function updatedTransferStudentIds(): void
+    {
+        $this->cancelTransfer();
+        $this->resetValidation('transferStudentIds');
+    }
+
+    public function updatedTargetAsramaId(): void
+    {
+        $this->cancelTransfer();
+        $this->resetValidation('targetAsramaId');
+    }
+
+    public function toggleAllTransferStudents(): void
+    {
+        $this->authorizeRosterWrite();
+        $ids = $this->memberStudents()->where('is_active', true)->orderBy('id')->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $selected = array_map('strval', $this->transferStudentIds);
+        $this->transferStudentIds = array_values($ids !== [] && array_diff($ids, $selected) === []
+            ? array_diff($selected, $ids) : array_unique(array_merge($selected, $ids)));
+        $this->updatedTransferStudentIds();
+    }
+
+    public function clearTransferSelection(): void
+    {
+        $this->reset('transferStudentIds', 'targetAsramaId');
+        $this->cancelTransfer();
+        $this->resetValidation(['transferStudentIds', 'targetAsramaId']);
+    }
+
+    public function cancelTransfer(): void
+    {
+        $this->reset('confirmingTransfer', 'reviewedTransferStudentIds', 'reviewedTargetAsramaId');
+    }
+
+    public function confirmTransfer(): void
+    {
+        $this->authorizeRosterWrite();
+        $this->validate(['transferStudentIds' => 'required|array|min:1', 'transferStudentIds.*' => 'required|integer|distinct', 'targetAsramaId' => 'required|integer|exists:asramas,id']);
+        if (Santri::whereHas('placements', fn ($query) => $query->forYear($this->selectedYearId())->ongoing()->where('asrama_id', $this->asramaId))->where('is_active', true)->whereIn('id', $this->transferStudentIds)->count() !== count($this->transferStudentIds)) {
+            $this->addError('transferStudentIds', 'Pilih santri aktif yang masih menjadi anggota asrama ini.');
+
+            return;
+        }
+        $target = Asrama::findOrFail($this->targetAsramaId);
+        $source = Asrama::findOrFail($this->asramaId);
+        if ($target->id === $source->id || ! $target->is_active || ($source->gender && $target->gender && $source->gender !== $target->gender)) {
+            $this->addError('targetAsramaId', 'Pilih asrama tujuan aktif yang berbeda dengan kategori sesuai.');
+
+            return;
+        }
+        $this->reviewedTransferStudentIds = array_map('intval', $this->transferStudentIds);
+        $this->reviewedTargetAsramaId = $target->id;
+        $this->confirmingTransfer = true;
+    }
+
+    public function transferStudents(): void
+    {
+        $this->authorizeRosterWrite();
+        if (! $this->confirmingTransfer || $this->reviewedTransferStudentIds === []
+            || $this->reviewedTransferStudentIds !== array_map('intval', $this->transferStudentIds)
+            || $this->reviewedTargetAsramaId !== (int) $this->targetAsramaId) {
+            $this->cancelTransfer();
+            $this->addError('transferStudentIds', 'Tinjau dan konfirmasi pilihan santri serta asrama tujuan terlebih dahulu.');
+
+            return;
+        }
+        $count = app(AsramaStudentService::class)->transferMany(auth()->user(), $this->asramaId, $this->reviewedTargetAsramaId, $this->selectedYearId(), $this->reviewedTransferStudentIds);
+        $this->clearTransferSelection();
+        $this->cancelRemove();
+        $this->resetPage();
+        $this->notice = $count.' santri berhasil dipindahkan. Riwayat penempatan, nilai, rapor, dan catatan lama tetap tersimpan.';
     }
 
     public function updatedSearch(): void
@@ -253,14 +348,15 @@ class ManageAsramaStudents extends Component
         validator(['search' => $this->search, 'candidateSearch' => $this->candidateSearch, 'studentIds' => $this->studentIds], ['studentIds' => 'array', 'studentIds.*' => 'integer|distinct', 'search' => 'string|max:255', 'candidateSearch' => 'string|max:255'])->validate();
         $yearId = $this->selectedYearId();
         $asrama = Asrama::findOrFail($this->asramaId);
-        $students = Santri::whereHas('placements', fn ($q) => $q->forYear($yearId)->ongoing()->where('asrama_id', $asrama->id))
-            ->when($this->search, fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$this->search.'%')->orWhere('nisn', 'like', '%'.$this->search.'%')))
-            ->orderBy('name')->orderBy('id')->paginate(10);
+        $students = $this->memberStudents()->orderBy('name')->orderBy('id')->paginate(10);
         $candidates = $this->availableStudents($asrama)
             ->when($this->candidateSearch, fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$this->candidateSearch.'%')->orWhere('nisn', 'like', '%'.$this->candidateSearch.'%')))
             ->orderBy('name')->orderBy('id');
 
         return view('livewire.admin.manage-asrama-students', [
+            'transferEligibleIds' => $this->memberStudents()->where('is_active', true)->pluck('id')->map(fn ($id) => (string) $id)->all(),
+            'targetAsramas' => Asrama::where('is_active', true)->where('id', '!=', $asrama->id)->when($asrama->gender, fn ($query) => $query->where(fn ($query) => $query->whereNull('gender')->orWhere('gender', $asrama->gender)))->orderBy('name')->get(),
+            'transferTarget' => $this->reviewedTargetAsramaId ? Asrama::find($this->reviewedTargetAsramaId) : null,
             'eligibleCopyIds' => $this->sourceYearId !== '' ? $this->eligibleCopyStudents()->pluck('id')->map(fn ($id) => (string) $id)->all() : [],
             'copyCandidates' => $this->sourceYearId !== '' ? $this->copySourceStudents()->orderBy('name')->orderBy('id')->paginate(10, pageName: 'copyPage') : null,
             'years' => AcademicYear::orderByDesc('start_date')->orderByDesc('id')->get(),

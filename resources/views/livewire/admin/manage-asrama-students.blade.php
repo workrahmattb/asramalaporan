@@ -65,12 +65,36 @@
     </section>
     @endif
     <section class="panel"><div class="panel-heading"><h2>Asrama {{ $asrama->name }}</h2><span class="caption">{{ $students->total() }} santri sesuai pencarian</span></div><label>Cari santri di asrama<input type="search" wire:model.live.debounce.300ms="search" placeholder="Nama atau NISN"></label>
-    <div class="table-wrap mt-4"><table><caption class="sr-only">Daftar santri {{ $asrama->name }}</caption><thead><tr><th scope="col">No.</th><th>NISN</th><th>Nama santri</th><th>Kategori</th><th>Aksi</th></tr></thead><tbody>
-    @forelse($students as $student)<tr wire:key="member-{{ $student->id }}"><td>{{ $students->firstItem() + $loop->index }}</td><td>{{ $student->nisn ?: '—' }}</td><td>{{ $student->name }}</td><td>{{ $student->gender ? ucfirst($student->gender) : '—' }}</td><td><div class="flex flex-wrap gap-2"><a wire:navigate class="text-link" href="{{ route('santri.show', $student) }}">Lihat</a>@if($canManageRoster)<button class="button-secondary" wire:click="confirmRemove({{ $student->id }})">Keluarkan</button>@endif</div></td></tr>
-    @empty<tr><td colspan="5" class="table-empty">Belum ada santri sesuai pencarian. Tambahkan santri menggunakan form di atas.</td></tr>@endforelse
+    @if($canManageRoster)
+    <label class="flex gap-3 items-center mt-4" x-data><input type="checkbox" wire:click="toggleAllTransferStudents" @checked(count($transferEligibleIds) > 0 && count(array_diff($transferEligibleIds, array_map('strval', $transferStudentIds))) === 0) @disabled(count($transferEligibleIds) === 0) wire:loading.attr="disabled" wire:target="toggleAllTransferStudents,transferStudents" x-bind:indeterminate="{{ count(array_intersect($transferEligibleIds, array_map('strval', $transferStudentIds))) > 0 && count(array_diff($transferEligibleIds, array_map('strval', $transferStudentIds))) > 0 ? 'true' : 'false' }}">Pilih semua santri aktif sesuai pencarian ({{ count($transferEligibleIds) }}, semua halaman)</label>
+    <p class="caption mt-2">Centang santri untuk dipindahkan. Pilihan tetap tersimpan saat mencari nama atau berpindah halaman.</p>
+    @endif
+    <div class="table-wrap mt-4"><table><caption class="sr-only">Daftar santri {{ $asrama->name }}</caption><thead><tr>@if($canManageRoster)<th scope="col">Pilih</th>@endif<th scope="col">No.</th><th>NISN</th><th>Nama santri</th><th>Kategori</th><th>Aksi</th></tr></thead><tbody>
+    @forelse($students as $student)<tr wire:key="member-{{ $student->id }}">@if($canManageRoster)<td><input type="checkbox" wire:model.live="transferStudentIds" value="{{ $student->id }}" aria-label="Pilih {{ $student->name }} untuk dipindahkan" @disabled(!$student->is_active) wire:loading.attr="disabled" wire:target="transferStudents,toggleAllTransferStudents"></td>@endif<td>{{ $students->firstItem() + $loop->index }}</td><td>{{ $student->nisn ?: '—' }}</td><td>{{ $student->name }}</td><td>{{ $student->gender ? ucfirst($student->gender) : '—' }}</td><td><div class="flex flex-wrap gap-2"><a wire:navigate class="text-link" href="{{ route('santri.show', $student) }}">Lihat</a>@if($canManageRoster)<button class="button-secondary" wire:click="confirmRemove({{ $student->id }})">Keluarkan</button>@endif</div></td></tr>
+    @empty<tr><td colspan="{{ $canManageRoster ? 6 : 5 }}" class="table-empty">Belum ada santri sesuai pencarian. Tambahkan santri menggunakan form di atas.</td></tr>@endforelse
     </tbody></table></div>
     {{ $students->links() }}
+    @if($canManageRoster && count($transferStudentIds))
+    <div class="space-y-4 mt-5">
+        <div class="panel-heading"><h2>Pindahkan santri ke asrama lain</h2><button type="button" class="button-quiet" wire:click="clearTransferSelection">Batalkan pilihan</button></div>
+        <p class="caption" role="status">{{ count($transferStudentIds) }} santri dipilih · {{ $selectedYear?->name ?? 'Data lama' }}</p>
+        <label for="transfer-target-asrama">Asrama tujuan<select id="transfer-target-asrama" wire:model.live="targetAsramaId"><option value="">Pilih asrama tujuan</option>@foreach($targetAsramas as $target)<option value="{{ $target->id }}">{{ $target->name }}{{ $target->gender ? ' · '.ucfirst($target->gender) : '' }}</option>@endforeach</select></label>
+        <button type="button" wire:click="confirmTransfer" wire:loading.attr="disabled" wire:target="confirmTransfer,transferStudents">Tinjau pemindahan</button>
+    </div>
+    @endif
     </section>
+    <flux:modal name="asrama-student-transfer" wire:model="confirmingTransfer" wire:close="cancelTransfer" class="admin-editor santri-delete-dialog" :dismissible="false" :closable="false">
+        <div class="santri-delete-body">
+            <span class="santri-delete-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></svg></span>
+            <h2>Pindahkan santri yang dipilih?</h2>
+            <p class="santri-delete-description"><strong>{{ count($reviewedTransferStudentIds) }} santri</strong> akan dipindahkan pada <strong>{{ $selectedYear?->name ?? 'Data lama' }}</strong>.</p>
+            <div class="santri-delete-person"><span class="caption">Asrama asal</span><strong>{{ $asrama->name }}</strong><span class="caption">Asrama tujuan</span><strong>{{ $transferTarget?->name }}</strong></div>
+            <p class="santri-delete-hint">Riwayat penempatan, catatan, nilai, dan rapor lama tetap tersimpan. Rapor yang sudah dibuat tetap terkait asrama asal; koreksi rapor pada periode yang sama perlu ditangani admin.</p>
+            @error('transferStudentIds')<p class="notice notice-error" role="alert">{{ $message }}</p>@enderror
+            @error('targetAsramaId')<p class="notice notice-error" role="alert">{{ $message }}</p>@enderror
+        </div>
+        <div class="santri-delete-footer"><button type="button" class="button-secondary" wire:click="cancelTransfer" autofocus>Batal</button><button type="button" wire:click="transferStudents" wire:loading.attr="disabled" wire:target="transferStudents"><span wire:loading.remove wire:target="transferStudents">Ya, pindahkan santri</span><span wire:loading wire:target="transferStudents">Memindahkan…</span></button></div>
+    </flux:modal>
     <flux:modal name="asrama-student-removal" wire:model="confirmingRemoval" wire:close="cancelRemove" class="admin-editor santri-delete-dialog" :dismissible="false" :closable="false">
         <div class="santri-delete-body">
             <span class="santri-delete-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 8l4 4-4 4M18 12H8M10 4H4v16h6"/></svg></span>

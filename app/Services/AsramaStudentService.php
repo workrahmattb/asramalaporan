@@ -75,6 +75,51 @@ class AsramaStudentService
         }, 3);
     }
 
+    /** @param list<int|string> $studentIds */
+    public function transferMany(User $user, int $sourceAsramaId, int $targetAsramaId, ?int $yearId, array $studentIds): int
+    {
+        Gate::forUser($user)->authorize('manage', Santri::class);
+        Validator::make(['transferStudentIds' => $studentIds, 'targetAsramaId' => $targetAsramaId], [
+            'transferStudentIds' => 'required|array|min:1',
+            'transferStudentIds.*' => 'required|integer|distinct',
+            'targetAsramaId' => 'required|integer',
+        ])->validate();
+        if ($sourceAsramaId === $targetAsramaId) {
+            throw ValidationException::withMessages(['targetAsramaId' => 'Pilih asrama tujuan yang berbeda dari asrama asal.']);
+        }
+        $ids = array_map('intval', $studentIds);
+        sort($ids);
+
+        return DB::transaction(function () use ($user, $sourceAsramaId, $targetAsramaId, $yearId, $ids): int {
+            if ($yearId !== null) {
+                AcademicYear::whereKey($yearId)->lockForUpdate()->firstOrFail();
+            } elseif (AcademicYear::where('is_active', true)->exists()) {
+                throw ValidationException::withMessages(['yearId' => 'Pilih tahun ajaran sebelum memindahkan data lama.']);
+            }
+            $asramas = Asrama::whereIn('id', [$sourceAsramaId, $targetAsramaId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $source = $asramas->get($sourceAsramaId);
+            $target = $asramas->get($targetAsramaId);
+            if (! $source || ! $target || ! $target->is_active || ($source->gender && $target->gender && $source->gender !== $target->gender)) {
+                throw ValidationException::withMessages(['targetAsramaId' => 'Pilih asrama tujuan aktif dengan kategori yang sesuai.']);
+            }
+            $students = Santri::whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+            $placements = SantriPlacement::forYear($yearId)->ongoing()->whereIn('santri_id', $ids)->orderBy('id')->lockForUpdate()->get();
+            if ($students->count() !== count($ids) || $placements->count() !== count($ids)
+                || $placements->where('asrama_id', $sourceAsramaId)->pluck('santri_id')->unique()->count() !== count($ids)) {
+                throw ValidationException::withMessages(['transferStudentIds' => 'Penempatan sebagian santri sudah berubah atau tidak sesuai asrama asal. Muat ulang dan pilih kembali.']);
+            }
+            foreach ($students as $student) {
+                if (! $student->is_active || ($target->gender && $student->gender && $target->gender !== $student->gender)) {
+                    throw ValidationException::withMessages(['transferStudentIds' => 'Hanya santri aktif dengan kategori sesuai asrama tujuan yang dapat dipindahkan. Tidak ada santri yang dipindahkan.']);
+                }
+            }
+            SantriPlacement::whereIn('id', $placements->modelKeys())->update(['end_date' => today()->subDay()->toDateString()]);
+            $this->assignMany($user, $targetAsramaId, $ids, $yearId);
+
+            return count($ids);
+        }, 3);
+    }
+
     /**
      * @param  list<int|string>  $studentIds
      * @return array{copied:int,skipped:int}
